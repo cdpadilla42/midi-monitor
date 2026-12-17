@@ -35,6 +35,55 @@ db="$HOME/Library/Application Support/PianoListener/practice.sqlite3"
 
 Each event has an increasing ID, UTC time in nanoseconds since the Unix epoch, connection ID, message bytes, type and channel where applicable. The note, velocity, controller and value columns decode common piano events. The raw column contains complete MIDI messages, including the status byte when running status was used. MIDI timing clock and Active Sensing are discarded. System messages outside an active session can have a null session ID. A zero-velocity Note On is classified as a release. The first iteration identifies the piano by its exact port display name and stores the Core MIDI endpoint UID on each connection.
 
+## Sync a session to Supabase
+
+Sync is optional. The uploader opens SQLite read-only and sends up to 500 events per request, with their connection metadata. Use the same source UUID whenever you retry or resync the same SQLite database.
+
+```sh
+python3 scripts/sync-session.py --session 1 --dry-run
+python3 scripts/sync-session.py --session 1 --project-ref YOUR_PROJECT_REF
+```
+
+The uploader reads the token from a generic password item in macOS Keychain named `PianoListener MIDI upload` with the project reference as its account. A manual run can prompt privately for the token if the item is absent.
+
+### Automatic sync on macOS
+
+When configured for sync, the listener checks SQLite at startup and once a minute while your Mac is awake. It starts the uploader in a separate process so MIDI capture can continue during network requests. The uploader sends a session after **more than 15 minutes** without playing activity. It records the last acknowledged event for each session in a separate local SQLite file and resumes from there on the next run after a failure. A check with nothing to upload makes zero cloud requests. Background sync uses the Keychain item.
+
+```sh
+# Preview which sessions would upload, starting at the chosen session ID.
+python3 scripts/sync-session.py --automatic --project-ref YOUR_PROJECT_REF --from-session 3 --dry-run
+# Enable sync in the login service for session 3 and later. Omitting the ID includes all completed sessions.
+scripts/install-agent.sh --sync-project YOUR_PROJECT_REF --sync-from-session 3
+```
+
+Sync messages appear in the same `listener.log` as capture messages. Reinstalling with no arguments keeps the current sync configuration. To return to local-only capture:
+
+```sh
+scripts/install-agent.sh --local-only
+```
+
+### Configure hosting
+
+Apply the checked-in migration and deploy the ingest function using Supabase CLI v3:
+
+```sh
+supabase login
+supabase db push --dry-run --remote=YOUR_PROJECT_REF
+supabase db push --remote=YOUR_PROJECT_REF
+supabase functions deploy midi-ingest --remote=YOUR_PROJECT_REF --use-api
+```
+
+Create your login under Authentication → Users in the Supabase dashboard. Copy its user ID for `MIDI_OWNER_ID`. Generate a one-time upload token, its hash, and a source UUID on your Mac:
+
+```sh
+python3 -c 'import hashlib, secrets, uuid; token = secrets.token_hex(32); print("Upload token:", token); print("MIDI_UPLOAD_TOKEN_SHA256:", hashlib.sha256(token.encode()).hexdigest()); print("MIDI_SOURCE_ID:", uuid.uuid4())'
+```
+
+Set `MIDI_OWNER_ID`, `MIDI_SOURCE_ID`, and `MIDI_UPLOAD_TOKEN_SHA256` in the dashboard under Edge Function Secrets. Keep the upload token in Keychain and rotate it by replacing its hash in Supabase. The function assigns every upload to that owner and source. Signed-in users have read access to their own rows. Use a separate project to rehearse with a different SQLite database.
+
+This uses hosted Postgres, Auth, and one Edge Function on the Free plan. To monitor storage, check Database Size in the project's Usage view. A cloud outage or pause leaves the recording on SQLite, ready for the next upload attempt.
+
 ## Develop
 
 ```sh
