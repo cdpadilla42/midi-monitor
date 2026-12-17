@@ -7,6 +7,7 @@ do {
         .appendingPathComponent("Library/Application Support/PianoListener/practice.sqlite3")
     var syncProject: String?
     var syncFromSession: Int64 = 1
+    var liveSync = false
     var syncScript = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         .appendingPathComponent("sync-session.py")
     var args = CommandLine.arguments.dropFirst().makeIterator()
@@ -32,11 +33,13 @@ do {
                 throw Failure("--sync-from-session needs a positive session ID")
             }
             syncFromSession = id
+        case "--sync-live":
+            liveSync = true
         case "--sync-script":
             guard let path = args.next() else { throw Failure("--sync-script needs a file path") }
             syncScript = URL(fileURLWithPath: path)
         case "--help":
-            print("piano-listener [--list] [--device NAME] [--db PATH] [--sync-project REF [--sync-from-session ID] [--sync-script PATH]]")
+            print("piano-listener [--list] [--device NAME] [--db PATH] [--sync-project REF [--sync-from-session ID] [--sync-script PATH] [--sync-live]]")
             exit(0)
         default: throw Failure("Unknown option " + option)
         }
@@ -44,7 +47,8 @@ do {
     try FileManager.default.createDirectory(at: db.deletingLastPathComponent(), withIntermediateDirectories: true)
     let capture = try Capture(device: device, store: Store(path: db.path, device: device))
     let sync = syncProject.map {
-        SyncScheduler(script: syncScript, database: db, project: $0, firstSession: syncFromSession)
+        SyncScheduler(script: syncScript, database: db, project: $0,
+                      firstSession: syncFromSession, includeActive: liveSync)
     }
     let signals = [SIGINT, SIGTERM].map { number in
         signal(number, SIG_IGN)

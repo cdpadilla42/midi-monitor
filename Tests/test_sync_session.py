@@ -17,7 +17,7 @@ spec.loader.exec_module(sync)
 
 
 class AutomaticSyncTest(unittest.TestCase):
-    def test_resume_completed_session_without_uploading_active_session(self):
+    def test_resume_and_incremental_uploads(self):
         now = 1_797_523_272_000_000_003
         project = "a" * 20
         cutoff = now - sync.SESSION_GAP_NS
@@ -80,6 +80,22 @@ class AutomaticSyncTest(unittest.TestCase):
                 with patch.object(sync.time, "time_ns", return_value=now + 1):
                     sync.main()
                 self.assertEqual(uploads, [[2, 3], [4], [4], [5]])
+
+                sys.argv.append("--include-active")
+                sync.main()
+                self.assertEqual(uploads, [[2, 3], [4], [4], [5], [6]])
+                with sqlite3.connect(db_path) as db:
+                    db.execute("UPDATE sessions SET last_ns = ? WHERE id = 4", (now,))
+                    db.execute("""
+                        INSERT INTO events VALUES (?, ?, ?, ?, x'904040', 'note_on', 1, 64, 64, NULL, NULL)
+                    """, (7, 4, 1, now))
+                db.close()
+                sync.main()
+                self.assertEqual(uploads, [[2, 3], [4], [4], [5], [6], [7]])
+                lookup.reset_mock()
+                sync.main()
+                self.assertEqual(uploads, [[2, 3], [4], [4], [5], [6], [7]])
+                lookup.assert_not_called()
 
 
 if __name__ == "__main__":

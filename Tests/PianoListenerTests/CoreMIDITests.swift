@@ -18,7 +18,7 @@ final class CoreMIDITests: XCTestCase {
         import time
         assert sys.argv[1:] == [
             "--automatic", "--db", str(Path(__file__).with_name("practice.sqlite3")),
-            "--project-ref", "abcdefghijklmnopqrst", "--from-session", "3",
+            "--project-ref", "abcdefghijklmnopqrst", "--from-session", "3", "--include-active",
         ]
         Path(__file__).with_name("uploader.pid").write_text(str(os.getpid()))
         time.sleep(30)
@@ -29,7 +29,7 @@ final class CoreMIDITests: XCTestCase {
             .appendingPathComponent("piano-listener")
         listener.arguments = [
             "--device", name, "--db", database.path, "--sync-script", script.path,
-            "--sync-project", "abcdefghijklmnopqrst", "--sync-from-session", "3"
+            "--sync-project", "abcdefghijklmnopqrst", "--sync-from-session", "3", "--sync-live"
         ]
         try listener.run()
         defer {
