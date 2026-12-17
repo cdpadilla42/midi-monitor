@@ -57,6 +57,8 @@ python3 scripts/sync-session.py --automatic --project-ref YOUR_PROJECT_REF --fro
 scripts/install-agent.sh --sync-project YOUR_PROJECT_REF --sync-from-session 3
 ```
 
+Add `--sync-live` to the install command to send new events once a minute during play. The listener still uses the 15-minute rule to start a new session. Live sync uses the same checkpoints and sends a batch only when there are new events.
+
 Sync messages appear in the same `listener.log` as capture messages. Reinstalling with no arguments keeps the current sync configuration. To return to local-only capture:
 
 ```sh

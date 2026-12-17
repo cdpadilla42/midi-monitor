@@ -120,7 +120,7 @@ def sync_state(path, dry_run):
     return state
 
 
-def ready_sessions(db, state, project_ref, from_session, now_ns):
+def ready_sessions(db, state, project_ref, from_session, before_ns):
     progress = {}
     if state is not None:
         progress = dict(state.execute(
@@ -130,9 +130,9 @@ def ready_sessions(db, state, project_ref, from_session, now_ns):
     rows = db.execute("""
         SELECT s.id, (SELECT max(e.id) FROM events e WHERE e.session_id = s.id)
         FROM sessions s
-        WHERE s.id >= ? AND s.last_ns < ?
+        WHERE s.id >= :from_session AND (:before_ns IS NULL OR s.last_ns < :before_ns)
         ORDER BY s.id
-    """, (from_session, now_ns - SESSION_GAP_NS))
+    """, {"from_session": from_session, "before_ns": before_ns})
     return [
         (session_id, progress.get(session_id, 0))
         for session_id, last_event_id in rows
@@ -162,11 +162,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--session", type=session_number)
     mode.add_argument("--automatic", action="store_true", help="Sync sessions idle for over 15 minutes.")
+    parser.add_argument("--include-active", action="store_true",
+                        help="Include in-progress sessions in automatic sync.")
     parser.add_argument("--from-session", type=session_number, default=1, metavar="ID",
                         help="Earliest session to include in automatic sync.")
     parser.add_argument("--project-ref")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if args.include_active and not args.automatic:
+        parser.error("--include-active requires --automatic.")
     if (args.automatic or not args.dry_run) and not re.fullmatch(r"[a-z0-9]{20}", args.project_ref or ""):
         parser.error("--project-ref must be a 20-character Supabase project reference.")
 
@@ -184,11 +188,12 @@ def main():
                 state = sync_state(path.with_suffix(path.suffix + ".sync-state"), args.dry_run)
                 if state is not None:
                     stack.enter_context(closing(state))
-                sessions = ready_sessions(db, state, args.project_ref, args.from_session, time.time_ns())
+                cutoff = None if args.include_active else time.time_ns() - SESSION_GAP_NS
+                sessions = ready_sessions(db, state, args.project_ref, args.from_session, cutoff)
             else:
                 sessions = [(args.session, 0)]
             if not sessions and args.dry_run:
-                print("No completed sessions need syncing.")
+                print("No sessions need syncing.")
             for session_id, after_event_id in sessions:
                 session_events = batches = 0
                 for payload, count, last_event_id in read_batches(db, session_id, after_event_id):

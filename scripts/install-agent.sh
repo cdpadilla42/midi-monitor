@@ -8,6 +8,7 @@ agents="$HOME/Library/LaunchAgents"
 plist="$agents/$label.plist"
 arguments=("$support/piano-listener")
 existing_arguments=""
+usage="Usage: scripts/install-agent.sh [--local-only | --sync-project PROJECT_REF [--sync-from-session ID] [--sync-live]]"
 case "${1:-}" in
     "")
         if [[ -f "$plist" ]]; then
@@ -22,18 +23,33 @@ case "${1:-}" in
         ;;
     --sync-project)
         project="${2:-}"
-        first_session="${4:-1}"
-        if [[ ! "$project" =~ ^[a-z0-9]{20}$ ]] ||
-            [[ $# -ne 2 && ( $# -ne 4 || "$3" != --sync-from-session ) ]] ||
-            [[ ! "$first_session" =~ ^[1-9][0-9]{0,18}$ ||
-                ( ${#first_session} -eq 19 && "$first_session" > 9223372036854775807 ) ]]; then
-            echo "Usage: scripts/install-agent.sh --sync-project PROJECT_REF [--sync-from-session ID]" >&2
+        if [[ ! "$project" =~ ^[a-z0-9]{20}$ ]]; then
+            echo "$usage" >&2
             exit 2
         fi
+        shift 2
+        first_session=1
+        if [[ "${1:-}" == --sync-from-session ]]; then
+            first_session="${2:-}"
+            if [[ ! "$first_session" =~ ^[1-9][0-9]{0,18}$ ||
+                ( ${#first_session} -eq 19 && "$first_session" > 9223372036854775807 ) ]]; then
+                echo "$usage" >&2
+                exit 2
+            fi
+            shift 2
+        fi
         arguments+=(--sync-project "$project" --sync-from-session "$first_session")
+        if [[ "${1:-}" == --sync-live ]]; then
+            arguments+=(--sync-live)
+            shift
+        fi
+        if [[ $# -ne 0 ]]; then
+            echo "$usage" >&2
+            exit 2
+        fi
         ;;
     *)
-        echo "Usage: scripts/install-agent.sh [--local-only | --sync-project PROJECT_REF [--sync-from-session ID]]" >&2
+        echo "$usage" >&2
         exit 2
         ;;
 esac
