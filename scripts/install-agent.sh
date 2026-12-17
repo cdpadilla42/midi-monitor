@@ -6,16 +6,54 @@ domain="gui/$(id -u)"
 support="$HOME/Library/Application Support/PianoListener"
 agents="$HOME/Library/LaunchAgents"
 plist="$agents/$label.plist"
+arguments=("$support/piano-listener")
+existing_arguments=""
+case "${1:-}" in
+    "")
+        if [[ -f "$plist" ]]; then
+            existing_arguments=$(plutil -extract ProgramArguments json -o - "$plist")
+        fi
+        ;;
+    --local-only)
+        if [[ $# -ne 1 ]]; then
+            echo "--local-only takes no additional arguments" >&2
+            exit 2
+        fi
+        ;;
+    --sync-project)
+        project="${2:-}"
+        first_session="${4:-1}"
+        if [[ ! "$project" =~ ^[a-z0-9]{20}$ ]] ||
+            [[ $# -ne 2 && ( $# -ne 4 || "$3" != --sync-from-session ) ]] ||
+            [[ ! "$first_session" =~ ^[1-9][0-9]{0,18}$ ||
+                ( ${#first_session} -eq 19 && "$first_session" > 9223372036854775807 ) ]]; then
+            echo "Usage: scripts/install-agent.sh --sync-project PROJECT_REF [--sync-from-session ID]" >&2
+            exit 2
+        fi
+        arguments+=(--sync-project "$project" --sync-from-session "$first_session")
+        ;;
+    *)
+        echo "Usage: scripts/install-agent.sh [--local-only | --sync-project PROJECT_REF [--sync-from-session ID]]" >&2
+        exit 2
+        ;;
+esac
 swift build -c release
 mkdir -p "$support" "$agents"
 stage=$(mktemp -d "$support/install.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 install -m 755 "$(swift build -c release --show-bin-path)/piano-listener" "$stage/piano-listener"
+install -m 644 scripts/sync-session.py "$stage/sync-session.py"
 config="$stage/agent.plist"
 plutil -create xml1 "$config"
 plutil -insert Label -string "$label" "$config"
-plutil -insert ProgramArguments -json '[]' "$config"
-plutil -insert ProgramArguments.0 -string "$support/piano-listener" "$config"
+if [[ -n "${existing_arguments:-}" ]]; then
+    plutil -insert ProgramArguments -json "$existing_arguments" "$config"
+else
+    plutil -insert ProgramArguments -json '[]' "$config"
+    for index in "${!arguments[@]}"; do
+        plutil -insert "ProgramArguments.$index" -string "${arguments[$index]}" "$config"
+    done
+fi
 plutil -insert RunAtLoad -bool true "$config"
 plutil -insert KeepAlive -bool true "$config"
 plutil -insert StandardErrorPath -string "$support/listener.log" "$config"
@@ -32,6 +70,7 @@ if launchctl print "$domain/$label" >/dev/null 2>&1; then
     done
 fi
 mv -f "$stage/piano-listener" "$support/piano-listener"
+mv -f "$stage/sync-session.py" "$support/sync-session.py"
 install -m 644 "$config" "$plist"
 launchctl enable "$domain/$label"
 launchctl bootstrap "$domain" "$plist"

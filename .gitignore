@@ -1,2 +1,7 @@
 .build/
 .swiftpm/
+__pycache__/
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/

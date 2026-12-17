@@ -1,0 +1,4 @@
+project_id = "midi-monitor"
+
+[functions.midi-ingest]
+verify_jwt = false
