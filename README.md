@@ -2,7 +2,7 @@
 
 A Swift command-line tool for recording MIDI 1.0 input on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
-Listen to recent practice sessions on [Piano Feed](https://www.chrisdpadilla.com/pianofeed), or browse the [Piano Feed source directory](https://github.com/cdpadilla42/chrisdpadilla.com/tree/main/features/piano-feed).
+See which keys I’ve been playing on [Piano Heatmap](https://www.chrisdpadilla.com/pianoheatmap), or browse the [Piano Heatmap source directory](https://github.com/cdpadilla42/chrisdpadilla.com/tree/main/features/piano-heatmap).
 
 ## Run at login
 
@@ -92,15 +92,15 @@ Set `MIDI_OWNER_ID`, `MIDI_SOURCE_ID`, and `MIDI_UPLOAD_TOKEN_SHA256` in the das
 
 This uses hosted Postgres, Auth, and one Edge Function on the Free plan. To monitor storage, check Database Size in the project's Usage view. A cloud outage or pause leaves the recording on SQLite, ready for the next upload attempt.
 
-### Configure the read-only Piano Feed
+### Configure read-only access for Piano Heatmap
 
-The `midi_feed` schema gives `piano_feed_reader` access to two views for a single listener source. The login starts disabled. As a database administrator, add the owner and source IDs to `midi_feed.source`, set the reader password with `\password piano_feed_reader` in `psql`, then enable login with `alter role piano_feed_reader login;`.
+Piano Heatmap was previously called Piano Feed, and the database names still use the old name. The `midi_feed` schema gives `piano_feed_reader` access to two views for a single listener source. The login starts disabled. As a database administrator, add the owner and source IDs to `midi_feed.source`, set the reader password with `\password piano_feed_reader` in `psql`, then enable login with `alter role piano_feed_reader login;`.
 
-Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_URL` on the site server. Set `MIDI_SUPABASE_CA_CERT_BASE64` to the base64-encoded Supabase database root certificate so the client verifies TLS. The shared pooler username is `piano_feed_reader.<project-ref>`. Keep these settings on the server and enable them only for deployments that should serve practice sessions.
+Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_URL` on the site server. Set `MIDI_SUPABASE_CA_CERT_BASE64` to the base64-encoded Supabase database root certificate so the client verifies TLS. The shared pooler username is `piano_feed_reader.<project-ref>`. Keep these settings on the server and enable them only for deployments that should show the heatmap. The role can read individual events, but the site counts key presses inside the database and publishes only a relative shade for each key.
 
 ## Export a local preview
 
-The preview command writes up to three excerpts from completed sessions to JSON. Use it to inspect recordings offline. The website's `/pianofeed` reads through Supabase.
+The preview command writes up to three excerpts from completed sessions to JSON. Use it to inspect recordings offline. The website's `/pianoheatmap` reads through Supabase and doesn't play recordings.
 
 ```sh
 swift run piano-listener export-preview --output /tmp/practice-preview.json
