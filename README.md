@@ -67,7 +67,7 @@ scripts/install-agent.sh --local-only
 
 ### Configure hosting
 
-Apply the checked-in migration and deploy the ingest function using Supabase CLI v3:
+Apply the checked-in migrations and deploy the ingest function using Supabase CLI v3:
 
 ```sh
 supabase login
@@ -85,6 +85,12 @@ python3 -c 'import hashlib, secrets, uuid; token = secrets.token_hex(32); print(
 Set `MIDI_OWNER_ID`, `MIDI_SOURCE_ID`, and `MIDI_UPLOAD_TOKEN_SHA256` in the dashboard under Edge Function Secrets. Keep the upload token in Keychain and rotate it by replacing its hash in Supabase. The function assigns every upload to that owner and source. Signed-in users have read access to their own rows. Use a separate project to rehearse with a different SQLite database.
 
 This uses hosted Postgres, Auth, and one Edge Function on the Free plan. To monitor storage, check Database Size in the project's Usage view. A cloud outage or pause leaves the recording on SQLite, ready for the next upload attempt.
+
+### Configure the read-only Piano Feed
+
+The `midi_feed` schema gives `piano_feed_reader` access to two views for a single listener source. The login starts disabled. As a database administrator, add the owner and source IDs to `midi_feed.source`, set the reader password with `\password piano_feed_reader` in `psql`, then enable login with `alter role piano_feed_reader login;`.
+
+Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_URL` on the site server. Set `MIDI_SUPABASE_CA_CERT_BASE64` to the base64-encoded Supabase database root certificate so the client verifies TLS. The shared pooler username is `piano_feed_reader.<project-ref>`. Keep these settings on the server and enable them only for deployments that should serve practice sessions.
 
 ## Develop
 
