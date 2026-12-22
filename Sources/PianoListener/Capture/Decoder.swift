@@ -1,4 +1,13 @@
-import Foundation
+enum MessageType: String {
+    case noteOff = "note_off"
+    case noteOn = "note_on"
+    case polyPressure = "poly_pressure"
+    case controlChange = "control_change"
+    case programChange = "program_change"
+    case channelPressure = "channel_pressure"
+    case pitchBend = "pitch_bend"
+    case sysex, system
+}
 
 struct Message {
     let time: Int64
@@ -8,21 +17,31 @@ struct Message {
     var channel: Int? { status < 0xf0 ? Int(status & 15) + 1 : nil }
     var first: Int? { bytes.count > 1 ? Int(bytes[1]) : nil }
     var second: Int? { bytes.count > 2 ? Int(bytes[2]) : nil }
-    var type: String {
+    var type: MessageType {
         switch status >> 4 {
-        case 8: return "note_off"
-        case 9: return second == 0 ? "note_off" : "note_on"
-        case 10: return "poly_pressure"
-        case 11: return "control_change"
-        case 12: return "program_change"
-        case 13: return "channel_pressure"
-        case 14: return "pitch_bend"
-        default: return status == 0xf0 ? "sysex" : "system"
+        case 8: return .noteOff
+        case 9: return second == 0 ? .noteOff : .noteOn
+        case 10: return .polyPressure
+        case 11: return .controlChange
+        case 12: return .programChange
+        case 13: return .channelPressure
+        case 14: return .pitchBend
+        default: return status == 0xf0 ? .sysex : .system
         }
     }
+    var note: Int? {
+        switch type {
+        case .noteOn, .noteOff, .polyPressure: return first
+        default: return nil
+        }
+    }
+    var velocity: Int? { type == .noteOn || type == .noteOff ? second : nil }
+    var controller: Int? { type == .controlChange ? first : nil }
+    var value: Int? { type == .controlChange ? second : nil }
+
     var isPlaying: Bool {
         // Channel mode commands (120...127) often accompany device setup.
-        channel != nil && !(type == "control_change" && (first ?? 0) >= 120)
+        channel != nil && (controller ?? 0) < 120
     }
 }
 
@@ -31,10 +50,14 @@ struct Decoder {
     private var bytes: [UInt8] = []
     private var start: Int64 = 0
 
+    static func isClockOrActiveSensing(_ byte: UInt8) -> Bool {
+        byte == 0xf8 || byte == 0xfe
+    }
+
     mutating func consume(_ packet: [UInt8], time: Int64, emit: (Message) throws -> Void) throws {
         for byte in packet {
             if byte >= 0xf8 {
-                if byte != 0xf8 && byte != 0xfe {
+                if !Self.isClockOrActiveSensing(byte) {
                     try emit(Message(time: time, bytes: [byte]))
                 }
                 continue

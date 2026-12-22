@@ -3,14 +3,12 @@ import Foundation
 final class SyncScheduler {
     private let timer: DispatchSourceTimer
     private let queue = DispatchQueue(label: "piano.sync")
-    private let script: URL
     private let arguments: [String]
     private var uploader: Process?
 
-    init(script: URL, database: URL, project: String, firstSession: Int64, includeActive: Bool) {
-        self.script = script
-        self.arguments = [
-            "--automatic", "--db", database.path, "--project-ref", project,
+    init(database: URL, project: String, firstSession: Int64, includeActive: Bool) {
+        arguments = [
+            "sync", "--automatic", "--db", database.path, "--project-ref", project,
             "--from-session", String(firstSession)
         ] + (includeActive ? ["--include-active"] : [])
         timer = DispatchSource.makeTimerSource(queue: queue)
@@ -25,8 +23,8 @@ final class SyncScheduler {
     private func runUpload() {
         guard uploader?.isRunning != true else { return }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [script.path] + arguments
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.standardError
         do {

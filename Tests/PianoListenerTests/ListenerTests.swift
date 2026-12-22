@@ -9,7 +9,7 @@ final class ListenerTests: XCTestCase {
         for packet: [UInt8] in [[0xfe, 0x90, 60], [0xf8, 85, 60, 0, 0xb0, 64, 127, 0xf0, 1], [2, 0xfe, 0xf7]] {
             try decoder.consume(packet, time: Int64(messages.count)) { messages.append($0) }
         }
-        XCTAssertEqual(messages.map(\.type), ["note_on", "note_off", "control_change", "sysex"])
+        XCTAssertEqual(messages.map(\.type), [.noteOn, .noteOff, .controlChange, .sysex])
         XCTAssertEqual(messages.map(\.bytes), [[0x90,60,85], [0x90,60,0], [0xb0,64,127], [0xf0,1,2,0xf7]])
         XCTAssertEqual(messages[1].channel, 1)
     }
@@ -19,7 +19,7 @@ final class ListenerTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = folder.appendingPathComponent("test.sqlite").path
-        let gap = Store.gap
+        let gap = Store.sessionGap
         do {
             let store = try Store(path: path, device: "piano")
             try store.transaction {

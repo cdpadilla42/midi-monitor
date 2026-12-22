@@ -1,67 +1,114 @@
-import Foundation
 import Darwin
+import Foundation
 
-do {
-    var device = "Portable Grand Port1"
-    var db = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/PianoListener/practice.sqlite3")
-    var syncProject: String?
-    var syncFromSession: Int64 = 1
-    var liveSync = false
-    var syncScript = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        .appendingPathComponent("sync-session.py")
-    var args = CommandLine.arguments.dropFirst().makeIterator()
-    while let option = args.next() {
-        switch option {
-        case "--list":
-            sources().forEach { print(sourceName($0)) }
-            exit(0)
-        case "--device":
-            guard let name = args.next() else { throw Failure("--device needs a port name") }
-            device = name
-        case "--db":
-            guard let path = args.next() else { throw Failure("--db needs a file path") }
-            db = URL(fileURLWithPath: path)
-        case "--sync-project":
-            guard let project = args.next(), project.utf8.count == 20,
-                  project.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) }) else {
-                throw Failure("--sync-project needs a 20-character Supabase project reference")
+struct ListenerCommand {
+    static func run() {
+        do {
+            var arguments = CommandLine.arguments.dropFirst()
+            switch arguments.first {
+            case "sync":
+                let syncArguments = arguments.dropFirst()
+                Task {
+                    do {
+                        try await SyncCommand.run(syncArguments)
+                        exit(0)
+                    } catch {
+                        exitWithError(error.localizedDescription)
+                    }
+                }
+                dispatchMain()
+            case "export-preview":
+                arguments.removeFirst()
+                try PracticePreview.export(arguments)
+            default:
+                try listen(arguments)
             }
-            syncProject = project
-        case "--sync-from-session":
-            guard let value = args.next(), let id = Int64(value), id > 0 else {
-                throw Failure("--sync-from-session needs a positive session ID")
-            }
-            syncFromSession = id
-        case "--sync-live":
-            liveSync = true
-        case "--sync-script":
-            guard let path = args.next() else { throw Failure("--sync-script needs a file path") }
-            syncScript = URL(fileURLWithPath: path)
-        case "--help":
-            print("piano-listener [--list] [--device NAME] [--db PATH] [--sync-project REF [--sync-from-session ID] [--sync-script PATH] [--sync-live]]")
-            exit(0)
-        default: throw Failure("Unknown option " + option)
+        } catch {
+            exitWithError(error.localizedDescription)
         }
     }
-    try FileManager.default.createDirectory(at: db.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let capture = try Capture(device: device, store: Store(path: db.path, device: device))
-    let sync = syncProject.map {
-        SyncScheduler(script: syncScript, database: db, project: $0,
-                      firstSession: syncFromSession, includeActive: liveSync)
-    }
-    let signals = [SIGINT, SIGTERM].map { number in
-        signal(number, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-        source.setEventHandler {
-            sync?.stop()
-            capture.stop()
-            exit(0)
+
+    private static func listen(_ arguments: ArraySlice<String>) throws {
+        var arguments = arguments
+        var device = "Portable Grand Port1"
+        var database = defaultDatabase
+        var project: String?
+        var firstSession: Int64 = 1
+        var liveSync = false
+
+        while let option = arguments.popFirst() {
+            switch option {
+            case "--list":
+                sources().forEach { print(sourceName($0)) }
+                return
+            case "--device": device = try arguments.value(for: option)
+            case "--db": database = URL(fileURLWithPath: try arguments.value(for: option))
+            case "--sync-project":
+                let value = try arguments.value(for: option)
+                guard isProjectReference(value) else {
+                    throw Failure("--sync-project needs a 20-character Supabase project reference")
+                }
+                project = value
+            case "--sync-from-session":
+                firstSession = try arguments.sessionID(for: option)
+            case "--sync-live": liveSync = true
+            case "--help":
+                print("""
+                    piano-listener [--list] [--device NAME] [--db PATH]
+                                   [--sync-project REF [--sync-from-session ID] [--sync-live]]
+                    piano-listener sync --help
+                    piano-listener export-preview --help
+                    """)
+                return
+            default: throw Failure("Unknown option " + option)
+            }
         }
-        source.resume()
-        return source
+
+        try FileManager.default.createDirectory(
+            at: database.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        let store = try Store(path: database.path, device: device)
+        let capture = Capture(device: device, store: store)
+        let scheduler = project.map {
+            SyncScheduler(database: database, project: $0, firstSession: firstSession, includeActive: liveSync)
+        }
+        let signals = [SIGINT, SIGTERM].map { number in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                scheduler?.stop()
+                capture.stop()
+                exit(0)
+            }
+            source.resume()
+            return source
+        }
+        try capture.start()
+        scheduler?.start()
+        withExtendedLifetime(signals) { CFRunLoopRun() }
     }
-    try capture.start()
-    sync?.start()
-    withExtendedLifetime(signals) { CFRunLoopRun() }
-} catch { fatalCapture(error.localizedDescription) }
+}
+
+let defaultDatabase = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/PianoListener/practice.sqlite3")
+
+extension ArraySlice where Element == String {
+    mutating func value(for option: String) throws -> String {
+        guard let value = popFirst() else { throw Failure("\(option) needs a value") }
+        return value
+    }
+
+    mutating func sessionID(for option: String) throws -> Int64 {
+        guard let id = try Int64(value(for: option)), id > 0 else {
+            throw Failure("\(option) needs a positive session ID")
+        }
+        return id
+    }
+}
+
+func exitWithError(_ message: String) -> Never {
+    fputs(message + "\n", stderr)
+    exit(1)
+}
+
+ListenerCommand.run()

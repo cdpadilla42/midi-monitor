@@ -1,6 +1,6 @@
 # Piano Listener
 
-A macOS background listener for the MIDI 1.0 input named `Portable Grand Port1`. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
+A Swift command-line tool that records the MIDI 1.0 input named `Portable Grand Port1` on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
 ## Run at login
 
@@ -40,19 +40,19 @@ Each event has an increasing ID, UTC time in nanoseconds since the Unix epoch, c
 Sync is optional. The uploader opens SQLite read-only and sends up to 500 events per request, with their connection metadata. Use the same source UUID whenever you retry or resync the same SQLite database.
 
 ```sh
-python3 scripts/sync-session.py --session 1 --dry-run
-python3 scripts/sync-session.py --session 1 --project-ref YOUR_PROJECT_REF
+swift run piano-listener sync --session 1 --dry-run
+swift run piano-listener sync --session 1 --project-ref YOUR_PROJECT_REF
 ```
 
 The uploader reads the token from a generic password item in macOS Keychain named `PianoListener MIDI upload` with the project reference as its account. A manual run can prompt privately for the token if the item is absent.
 
 ### Automatic sync on macOS
 
-When configured for sync, the listener checks SQLite at startup and once a minute while your Mac is awake. It starts the uploader in a separate process so MIDI capture can continue during network requests. The uploader sends a session after **more than 15 minutes** without playing activity. It records the last acknowledged event for each session in a separate local SQLite file and resumes from there on the next run after a failure. A check with nothing to upload makes zero cloud requests. Background sync uses the Keychain item.
+When configured for sync, the listener runs its `sync` command in a separate process at startup and once a minute while your Mac is awake. The uploader sends a session after **more than 15 minutes** without playing activity. It records the last acknowledged event for each session in a separate local SQLite file and resumes from there on the next run after a failure. A check with nothing to upload makes zero cloud requests. Background sync uses the Keychain item.
 
 ```sh
 # Preview which sessions would upload, starting at the chosen session ID.
-python3 scripts/sync-session.py --automatic --project-ref YOUR_PROJECT_REF --from-session 3 --dry-run
+swift run piano-listener sync --automatic --project-ref YOUR_PROJECT_REF --from-session 3 --dry-run
 # Enable sync in the login service for session 3 and later. Omitting the ID includes all completed sessions.
 scripts/install-agent.sh --sync-project YOUR_PROJECT_REF --sync-from-session 3
 ```
@@ -79,7 +79,11 @@ supabase functions deploy midi-ingest --remote=YOUR_PROJECT_REF --use-api
 Create your login under Authentication → Users in the Supabase dashboard. Copy its user ID for `MIDI_OWNER_ID`. Generate a one-time upload token, its hash, and a source UUID on your Mac:
 
 ```sh
-python3 -c 'import hashlib, secrets, uuid; token = secrets.token_hex(32); print("Upload token:", token); print("MIDI_UPLOAD_TOKEN_SHA256:", hashlib.sha256(token.encode()).hexdigest()); print("MIDI_SOURCE_ID:", uuid.uuid4())'
+token="$(openssl rand -hex 32)"
+printf 'Upload token: %s\n' "$token"
+printf 'MIDI_UPLOAD_TOKEN_SHA256: %s\n' "$(printf '%s' "$token" | shasum -a 256 | cut -d ' ' -f 1)"
+printf 'MIDI_SOURCE_ID: %s\n' "$(uuidgen | tr '[:upper:]' '[:lower:]')"
+unset token
 ```
 
 Set `MIDI_OWNER_ID`, `MIDI_SOURCE_ID`, and `MIDI_UPLOAD_TOKEN_SHA256` in the dashboard under Edge Function Secrets. Keep the upload token in Keychain and rotate it by replacing its hash in Supabase. The function assigns every upload to that owner and source. Signed-in users have read access to their own rows. Use a separate project to rehearse with a different SQLite database.
@@ -92,6 +96,14 @@ The `midi_feed` schema gives `piano_feed_reader` access to two views for a singl
 
 Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_URL` on the site server. Set `MIDI_SUPABASE_CA_CERT_BASE64` to the base64-encoded Supabase database root certificate so the client verifies TLS. The shared pooler username is `piano_feed_reader.<project-ref>`. Keep these settings on the server and enable them only for deployments that should serve practice sessions.
 
+## Export a local preview
+
+The preview command writes up to three excerpts from completed sessions to JSON. Use it to inspect recordings offline. The website's `/pianofeed` reads through Supabase.
+
+```sh
+swift run piano-listener export-preview --output /tmp/practice-preview.json
+```
+
 ## Develop
 
 ```sh
@@ -101,3 +113,5 @@ swift run piano-listener --device 'Portable Grand Port1' --db /tmp/piano-dev.sql
 ```
 
 Use Ctrl-C to drain the foreground listener and exit. Use a separate development database while the login service is running.
+
+Start in [Capture](Sources/PianoListener/Capture) for MIDI input, decoding, and recording. [Sync](Sources/PianoListener/Sync) reads the recording in batches and saves progress after Supabase acknowledges each batch. [Preview](Sources/PianoListener/Preview) turns the local recording into playable excerpts.

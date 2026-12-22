@@ -58,7 +58,6 @@ mkdir -p "$support" "$agents"
 stage=$(mktemp -d "$support/install.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 install -m 755 "$(swift build -c release --show-bin-path)/piano-listener" "$stage/piano-listener"
-install -m 644 scripts/sync-session.py "$stage/sync-session.py"
 config="$stage/agent.plist"
 plutil -create xml1 "$config"
 plutil -insert Label -string "$label" "$config"
@@ -86,7 +85,6 @@ if launchctl print "$domain/$label" >/dev/null 2>&1; then
     done
 fi
 mv -f "$stage/piano-listener" "$support/piano-listener"
-mv -f "$stage/sync-session.py" "$support/sync-session.py"
 install -m 644 "$config" "$plist"
 launchctl enable "$domain/$label"
 launchctl bootstrap "$domain" "$plist"

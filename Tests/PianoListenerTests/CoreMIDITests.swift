@@ -9,26 +9,13 @@ final class CoreMIDITests: XCTestCase {
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let database = temp.appendingPathComponent("practice.sqlite3")
-        let script = temp.appendingPathComponent("test-sync.py")
-        let uploaderPID = temp.appendingPathComponent("uploader.pid")
-        try """
-        import os
-        from pathlib import Path
-        import sys
-        import time
-        assert sys.argv[1:] == [
-            "--automatic", "--db", str(Path(__file__).with_name("practice.sqlite3")),
-            "--project-ref", "abcdefghijklmnopqrst", "--from-session", "3", "--include-active",
-        ]
-        Path(__file__).with_name("uploader.pid").write_text(str(os.getpid()))
-        time.sleep(30)
-        """.write(to: script, atomically: true, encoding: .utf8)
+        let syncState = database.path + ".sync-state"
         let name = "PianoListenerTest-" + UUID().uuidString
         let listener = Process()
         listener.executableURL = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
             .appendingPathComponent("piano-listener")
         listener.arguments = [
-            "--device", name, "--db", database.path, "--sync-script", script.path,
+            "--device", name, "--db", database.path,
             "--sync-project", "abcdefghijklmnopqrst", "--sync-from-session", "3", "--sync-live"
         ]
         try listener.run()
@@ -48,9 +35,7 @@ final class CoreMIDITests: XCTestCase {
             }
         }
         try waitFor { FileManager.default.fileExists(atPath: database.path) }
-        try waitFor { FileManager.default.fileExists(atPath: uploaderPID.path) }
-        let pid = try XCTUnwrap(Int32(String(contentsOf: uploaderPID, encoding: .utf8)))
-        defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
+        try waitFor { FileManager.default.fileExists(atPath: syncState) }
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open_v2(database.path, &db, SQLITE_OPEN_READONLY, nil), SQLITE_OK)
         defer { sqlite3_close(db) }
@@ -88,7 +73,6 @@ final class CoreMIDITests: XCTestCase {
             }
         }
         XCTAssertEqual(listener.terminationStatus, 0)
-        try waitFor { kill(pid, 0) != 0 }
         XCTAssertEqual(count("SELECT count(*) FROM connections WHERE end_reason='shutdown'"), 1)
         XCTAssertEqual(count("SELECT count(*) FROM sessions"), 1)
         XCTAssertEqual(count("SELECT count(*) FROM events WHERE type='note_off' AND hex(raw)='903C00'"), 2)
