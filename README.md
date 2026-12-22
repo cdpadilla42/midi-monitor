@@ -1,6 +1,6 @@
 # Piano Listener
 
-A Swift command-line tool that records the MIDI 1.0 input named `Portable Grand Port1` on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
+A Swift command-line tool for recording MIDI 1.0 input on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
 ## Run at login
 
@@ -33,7 +33,7 @@ db="$HOME/Library/Application Support/PianoListener/practice.sqlite3"
    GROUP BY note ORDER BY presses DESC, note LIMIT 10;"
 ```
 
-Each event has an increasing ID, UTC time in nanoseconds since the Unix epoch, connection ID, message bytes, type and channel where applicable. The note, velocity, controller and value columns decode common piano events. The raw column contains complete MIDI messages, including the status byte when running status was used. MIDI timing clock and Active Sensing are discarded. System messages outside an active session can have a null session ID. A zero-velocity Note On is classified as a release. The first iteration identifies the piano by its exact port display name and stores the Core MIDI endpoint UID on each connection.
+Each event has an increasing ID, UTC time in nanoseconds since the Unix epoch, connection ID, message bytes, type and channel where applicable. The note, velocity, controller and value columns decode common piano events. The raw column contains complete MIDI messages, including the status byte when running status was used. MIDI timing clock and Active Sensing are discarded. System messages outside an active session can have a null session ID. A zero-velocity Note On is classified as a release. Each connection stores the Core MIDI endpoint UID.
 
 ## Sync a session to Supabase
 
@@ -109,9 +109,9 @@ swift run piano-listener export-preview --output /tmp/practice-preview.json
 ```sh
 swift test
 swift run piano-listener --list
-swift run piano-listener --device 'Portable Grand Port1' --db /tmp/piano-dev.sqlite3
+swift run piano-listener --device 'Your MIDI port name' --db /tmp/piano-dev.sqlite3
 ```
 
-Use Ctrl-C to drain the foreground listener and exit. Use a separate development database while the login service is running.
+Use the exact port name shown by `--list` with `--device`. Use Ctrl-C to drain the foreground listener and exit. Use a separate development database while the login service is running.
 
 Start in [Capture](Sources/PianoListener/Capture) for MIDI input, decoding, and recording. [Sync](Sources/PianoListener/Sync) reads the recording in batches and saves progress after Supabase acknowledges each batch. [Preview](Sources/PianoListener/Preview) turns the local recording into playable excerpts.
