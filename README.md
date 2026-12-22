@@ -2,6 +2,8 @@
 
 A Swift command-line tool for recording MIDI 1.0 input on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
+Listen to recent practice sessions on [Piano Feed](https://www.chrisdpadilla.com/pianofeed), or see the [Piano Feed README](https://github.com/cdpadilla42/chrisdpadilla.com/blob/main/features/piano-feed/README.md) for the web player’s source.
+
 ## Run at login
 
 From this directory on macOS 13 or later with the Swift command-line tools installed:
@@ -91,8 +93,6 @@ Set `MIDI_OWNER_ID`, `MIDI_SOURCE_ID`, and `MIDI_UPLOAD_TOKEN_SHA256` in the das
 This uses hosted Postgres, Auth, and one Edge Function on the Free plan. To monitor storage, check Database Size in the project's Usage view. A cloud outage or pause leaves the recording on SQLite, ready for the next upload attempt.
 
 ### Configure the read-only Piano Feed
-
-See the [Piano Feed README](https://github.com/cdpadilla42/chrisdpadilla.com/blob/main/features/piano-feed/README.md) for how the website turns the synced MIDI into a playable piano roll.
 
 The `midi_feed` schema gives `piano_feed_reader` access to two views for a single listener source. The login starts disabled. As a database administrator, add the owner and source IDs to `midi_feed.source`, set the reader password with `\password piano_feed_reader` in `psql`, then enable login with `alter role piano_feed_reader login;`.
 
