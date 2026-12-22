@@ -2,7 +2,7 @@
 
 A Swift command-line tool for recording MIDI 1.0 input on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
-Listen to recent practice sessions on [Piano Feed](https://www.chrisdpadilla.com/pianofeed), or see the [Piano Feed README](https://github.com/cdpadilla42/chrisdpadilla.com/blob/main/features/piano-feed/README.md) for the web player’s source.
+Listen to recent practice sessions on [Piano Feed](https://www.chrisdpadilla.com/pianofeed), or browse the [Piano Feed source directory](https://github.com/cdpadilla42/chrisdpadilla.com/tree/main/features/piano-feed).
 
 ## Run at login
 
