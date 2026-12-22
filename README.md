@@ -92,6 +92,8 @@ This uses hosted Postgres, Auth, and one Edge Function on the Free plan. To moni
 
 ### Configure the read-only Piano Feed
 
+See the [Piano Feed README](https://github.com/cdpadilla42/chrisdpadilla.com/blob/main/features/piano-feed/README.md) for how the website turns the synced MIDI into a playable piano roll.
+
 The `midi_feed` schema gives `piano_feed_reader` access to two views for a single listener source. The login starts disabled. As a database administrator, add the owner and source IDs to `midi_feed.source`, set the reader password with `\password piano_feed_reader` in `psql`, then enable login with `alter role piano_feed_reader login;`.
 
 Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_URL` on the site server. Set `MIDI_SUPABASE_CA_CERT_BASE64` to the base64-encoded Supabase database root certificate so the client verifies TLS. The shared pooler username is `piano_feed_reader.<project-ref>`. Keep these settings on the server and enable them only for deployments that should serve practice sessions.
