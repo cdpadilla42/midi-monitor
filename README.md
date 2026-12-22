@@ -2,7 +2,7 @@
 
 A Swift command-line tool for recording MIDI 1.0 input on macOS. It keeps practice history in SQLite and starts a new session on the first playing event after **more than 15 minutes** of inactivity. A short disconnect or listener restart can continue the same session. Each connection gets its own ID.
 
-See which keys I’ve been playing on [Piano Heatmap](https://www.chrisdpadilla.com/pianoheatmap), or browse the [Piano Heatmap source directory](https://github.com/cdpadilla42/chrisdpadilla.com/tree/main/features/piano-heatmap).
+See which keys I’ve been playing on [Piano Heatmap](https://dev.chrisdpadilla.com/piano-heatmap), or browse the [Piano Heatmap source directory](https://github.com/cdpadilla42/chrisdpadilla.com/tree/main/features/piano-heatmap).
 
 ## Run at login
 
@@ -100,7 +100,7 @@ Use that role with the Supabase transaction pooler in `MIDI_SUPABASE_DATABASE_UR
 
 ## Export a local preview
 
-The preview command writes up to three excerpts from completed sessions to JSON. Use it to inspect recordings offline. The website's `/pianoheatmap` reads through Supabase and doesn't play recordings.
+The preview command writes up to three excerpts from completed sessions to JSON. Use it to inspect recordings offline. [Piano Heatmap](https://dev.chrisdpadilla.com/piano-heatmap) reads through Supabase and doesn't play recordings.
 
 ```sh
 swift run piano-listener export-preview --output /tmp/practice-preview.json
